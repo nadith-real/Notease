@@ -1,0 +1,42 @@
+name: Build Notease for Windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  windows-x64:
+    name: Windows x64 executable
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node for the build tool only
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Neutralino CLI on the temporary runner
+        run: npm install --global @neutralinojs/neu@11.8.0
+
+      - name: Download the pinned Neutralino runtime
+        run: neu update
+
+      - name: Build a self-contained executable
+        run: neu build --embed-resources
+
+      - name: Upload Windows executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: Notease-Windows-x64
+          path: dist/**/*.exe
+          if-no-files-found: error
+          retention-days: 14

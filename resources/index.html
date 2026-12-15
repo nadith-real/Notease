@@ -1520,13 +1520,9 @@
 
   async function loadCollection(viewName) {
     state.view = viewName;
-    try {
-      const data = await api.list(viewName);
-      state.notes = data.notes || [];
-      state.counts = data.counts || state.counts;
-    } catch {
-      state.notes = [];
-    }
+    const data = await api.list(viewName);
+    state.notes = data.notes || [];
+    state.counts = data.counts || state.counts;
     renderSidebar();
   }
 
@@ -1668,14 +1664,31 @@
   }
 
   async function createNote() {
+    let note;
     try {
-      const note = await api.create();
-      state.activeTag = null;
-      await loadCollection("active");
-      openNote(note.id);
-    } catch {
-      toast("Could not create a note");
+      note = await api.create();
+    } catch (err) {
+      console.error("Notease could not persist a new note", err);
+      toast(`Could not create note: ${err.message || "storage error"}`);
+      return;
     }
+
+    state.activeTag = null;
+    try {
+      await loadCollection("active");
+    } catch (err) {
+      // The note has already been committed. Don't report the refresh problem as a create failure.
+      console.error("Note was created, but the list refresh failed", err);
+    }
+    if (!state.notes.some((item) => item.id === note.id)) {
+      state.view = "active";
+      state.notes = state.notes.filter((item) => !item.deleted && !item.archived);
+      state.notes.unshift(note);
+      state.counts.active = (state.counts.active || 0) + 1;
+      state.counts.total = (state.counts.total || 0) + 1;
+      try { renderSidebar(); } catch (err) { console.error("Could not redraw the notes list", err); }
+    }
+    openNote(note.id);
   }
   document.getElementById("newNote").addEventListener("click", createNote);
 
@@ -1696,29 +1709,54 @@
   }
 
   async function cardAction(note, action) {
+    const changes = {
+      delete: { deleted: true },
+      restore: { deleted: false },
+      archive: { archived: true },
+      unarchive: { archived: false },
+      pin: { pinned: true },
+      unpin: { pinned: false },
+    }[action];
+    if (!changes) return;
+
     try {
-      if (action === "delete") {
-        await patchNote(note, { deleted: true });
-        toast("Moved to Deleted notes");
-      } else if (action === "restore") {
-        await patchNote(note, { deleted: false });
-        toast("Note restored");
-      } else if (action === "archive") {
-        await patchNote(note, { archived: true });
-        toast("Note archived");
-      } else if (action === "unarchive") {
-        await patchNote(note, { archived: false });
-        toast("Note unarchived");
-      } else if (action === "pin") {
-        await patchNote(note, { pinned: true });
-        toast("Note pinned");
-      } else if (action === "unpin") {
-        await patchNote(note, { pinned: false });
-        toast("Note unpinned");
+      await patchNote(note, changes);
+    } catch (err) {
+      console.error(`Notease could not ${action} note ${note.id}`, err);
+      toast(`Action failed: ${err.message || "could not save note"}`);
+      return;
+    }
+
+    const localNote = state.notes.find((item) => item.id === note.id);
+    if (localNote) {
+      Object.assign(localNote, changes);
+      if (Object.prototype.hasOwnProperty.call(changes, "deleted")) {
+        localNote.deletedAt = changes.deleted ? new Date().toISOString() : null;
       }
+      state.notes = state.notes.filter((item) => {
+        if (state.view === "archive") return !item.deleted && item.archived;
+        if (state.view === "trash") return item.deleted;
+        return !item.deleted && !item.archived;
+      });
+      try { renderSidebar(); renderCurrentPage(); }
+      catch (err) { console.error("Note action saved, but its immediate UI update failed", err); }
+    }
+
+    const success = {
+      delete: "Moved to Deleted notes",
+      restore: "Note restored",
+      archive: "Note archived",
+      unarchive: "Note unarchived",
+      pin: "Note pinned",
+      unpin: "Note unpinned",
+    }[action];
+    toast(success);
+    try {
       await route();
-    } catch {
-      toast("Action failed");
+    } catch (err) {
+      // The mutation succeeded; a rendering/refresh failure is not an action failure.
+      console.error("Note action succeeded, but the view refresh failed", err);
+      toast("Saved, but the view did not refresh. Reopen this view to update it.");
     }
   }
 
@@ -1764,11 +1802,14 @@
           if (!window.confirm("Permanently delete this note? This cannot be undone.")) return;
           try {
             await api.remove(note.id);
-            toast("Note deleted");
-            await route();
-          } catch {
-            toast("Delete failed");
+          } catch (err) {
+            console.error("Could not permanently delete note", err);
+            toast(`Delete failed: ${err.message || "storage error"}`);
+            return;
           }
+          toast("Note deleted");
+          try { await route(); }
+          catch (err) { console.error("Note deleted, but the view refresh failed", err); }
         })
       );
     }
@@ -1946,7 +1987,8 @@
       if (okMessage) toast(okMessage);
       return true;
     } catch (err) {
-      toast(err.message || "Could not save settings");
+      console.error("Could not save Notease settings", err);
+      toast(`Could not save settings: ${err.message || "storage error"}`);
       return false;
     }
   }
@@ -1985,11 +2027,14 @@
       if (!window.confirm(`Permanently delete ${trash.length} note(s)? This cannot be undone.`)) return;
       try {
         for (const n of trash) await api.remove(n.id);
-        toast("Trash emptied");
-        await route();
-      } catch {
-        toast("Could not empty trash");
+      } catch (err) {
+        console.error("Could not empty Notease trash", err);
+        toast(`Could not empty trash: ${err.message || "storage error"}`);
+        return;
       }
+      toast("Trash emptied");
+      try { await route(); }
+      catch (err) { console.error("Trash was emptied, but the view refresh failed", err); }
     });
     th.appendChild(emptyBtn);
     trashPanel.appendChild(th);
@@ -2033,11 +2078,14 @@
           if (!window.confirm("Permanently delete this note? This cannot be undone.")) return;
           try {
             await api.remove(note.id);
-            toast("Note deleted");
-            await route();
-          } catch {
-            toast("Delete failed");
+          } catch (err) {
+            console.error("Could not permanently delete note", err);
+            toast(`Delete failed: ${err.message || "storage error"}`);
+            return;
           }
+          toast("Note deleted");
+          try { await route(); }
+          catch (err) { console.error("Note deleted, but the view refresh failed", err); }
         });
         actions.append(restore, gone);
         row.append(info, actions);
@@ -2408,14 +2456,19 @@
       saveTimer = setTimeout(async () => {
         try {
           await api.save(id, htmlToMarkdown(editor), currentTags);
-          if (activeId !== id) return;
-          status.className = "status";
-          status.textContent = "Saved";
-          await loadCollection(state.view);
-        } catch {
+        } catch (err) {
+          console.error(`Could not save note ${id}`, err);
           status.className = "status error";
           status.textContent = "Save failed";
+          status.title = err.message || "Storage error";
+          return;
         }
+        if (activeId !== id) return;
+        status.className = "status";
+        status.textContent = "Saved";
+        status.removeAttribute("title");
+        try { await loadCollection(state.view); }
+        catch (err) { console.error("Note saved, but the list refresh failed", err); }
       }, 600);
     }
 
@@ -2560,7 +2613,14 @@
     }
   });
 
-  window.addEventListener("hashchange", route);
+  function routeSafely() {
+    route().catch((err) => {
+      console.error("Could not refresh the current Notease view", err);
+      toast(`Could not refresh view: ${err.message || "storage error"}`);
+    });
+  }
+
+  window.addEventListener("hashchange", routeSafely);
 
   document.documentElement.dataset.theme = themeStore.get();
   syncThemeButtons();
@@ -2596,7 +2656,10 @@
   })();
 
 
-  loadSettingsData().then(() => route());
+  loadSettingsData().then(route).catch((err) => {
+    console.error("Could not start Notease", err);
+    toast(`Could not start: ${err.message || "storage error"}`);
+  });
   </script>
 </body>
 </html>
