@@ -183,15 +183,6 @@
     margin-left: auto; font-size: 11px; font-weight: 600;
     color: var(--muted);
   }
-  .nav-item.folder {
-    padding-left: 10px;
-    font-weight: 500;
-  }
-  .nav-item.folder .nav-path {
-    display: none;
-  }
-  .folder-nav { display: flex; flex-direction: column; gap: 1px; padding: 0 0 6px; }
-
   .side-label {
     display: flex; align-items: center; justify-content: space-between;
     padding: 12px 8px 6px;
@@ -642,11 +633,11 @@
 </head>
 <body>
   <header class="titlebar" id="titlebar">
-    <div class="titlebar-drag" data-tauri-drag-region>
+    <div class="titlebar-drag" id="titlebar-drag" data-tauri-drag-region>
       <img src="/logo.svg" alt="" data-tauri-drag-region>
       <span data-tauri-drag-region>Notease</span>
     </div>
-    <div class="titlebar-controls">
+    <div class="titlebar-controls" id="titlebar-controls">
       <button class="win-btn" id="winMin" title="Minimize" aria-label="Minimize">
         <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2.5 6h7"/></svg>
       </button>
@@ -693,11 +684,6 @@
             Archive <span class="nav-count" id="countArchive"></span>
           </button>
         </nav>
-        <div id="folderSection" hidden>
-          <div class="side-label">Folders</div>
-          <nav class="folder-nav" id="folderNav"></nav>
-        </div>
-
         <div id="tagSection" hidden>
           <div class="side-label">Tags</div>
           <div class="tag-chips" id="tagList"></div>
@@ -733,111 +719,15 @@
     </button>
   </div>
 
+  <script src="/js/neutralino.js"></script>
+  <script src="/js/app-store.js"></script>
   <script>
   "use strict";
 
   const view = document.getElementById("view");
   const app = document.getElementById("app");
 
-  const api = {
-    list: (v) => fetch(`/api/notes?view=${encodeURIComponent(v)}`).then((r) => r.json()),
-    get: (id) => fetch(`/api/notes/${encodeURIComponent(id)}`).then((r) => r.json()),
-    create: () => fetch("/api/notes", { method: "POST" }).then((r) => r.json()),
-    save: (id, content, tags) =>
-      fetch(`/api/notes/${encodeURIComponent(id)}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content, tags }),
-      }).then((r) => {
-        if (!r.ok) throw new Error("save failed");
-        return r.json();
-      }),
-    patch: (id, meta) =>
-      fetch(`/api/notes/${encodeURIComponent(id)}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(meta),
-      }).then((r) => {
-        if (!r.ok) throw new Error("update failed");
-        return r.json();
-      }),
-    remove: (id) =>
-      fetch(`/api/notes/${encodeURIComponent(id)}`, { method: "DELETE" }).then((r) => {
-        if (!r.ok) throw new Error("delete failed");
-        return r.json();
-      }),
-    settings: () => fetch("/api/settings").then((r) => r.json()),
-    version: () => fetch("/api/version", { cache: "no-store" }).then((r) => r.json()),
-    saveSettings: (data) =>
-      fetch("/api/settings", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
-      }).then(async (r) => {
-        const json = await r.json();
-        if (!r.ok) throw new Error(json.error || "could not save settings");
-        return json;
-      }),
-    folders: () => fetch("/api/folders").then((r) => r.json()),
-    addFolder: (path, name) =>
-      fetch("/api/folders", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ path, name }),
-      }).then(async (r) => {
-        const json = await r.json();
-        if (!r.ok) throw new Error(json.error || "could not add folder");
-        return json;
-      }),
-    removeFolder: (id) =>
-      fetch(`/api/folders/${encodeURIComponent(id)}`, { method: "DELETE" }).then(async (r) => {
-        const json = await r.json();
-        if (!r.ok) throw new Error(json.error || "could not remove folder");
-        return json;
-      }),
-    folderFiles: (id) =>
-      fetch(`/api/folders/${encodeURIComponent(id)}/files`, { cache: "no-store" }).then(async (r) => {
-        const json = await r.json();
-        if (!r.ok) throw new Error(json.error || "could not scan folder");
-        return json;
-      }),
-    getFolderFile: (folderId, fileId) =>
-      fetch(`/api/folders/${encodeURIComponent(folderId)}/files/${encodeURIComponent(fileId)}`).then(async (r) => {
-        const json = await r.json();
-        if (!r.ok) throw new Error(json.error || "not found");
-        return json;
-      }),
-    saveFolderFile: (folderId, fileId, content, tags) =>
-      fetch(`/api/folders/${encodeURIComponent(folderId)}/files/${encodeURIComponent(fileId)}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content, tags }),
-      }).then(async (r) => {
-        const json = await r.json();
-        if (!r.ok) throw new Error(json.error || "save failed");
-        return json;
-      }),
-    patchFolderFile: (folderId, fileId, meta) =>
-      fetch(`/api/folders/${encodeURIComponent(folderId)}/files/${encodeURIComponent(fileId)}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(meta),
-      }).then(async (r) => {
-        const json = await r.json();
-        if (!r.ok) throw new Error(json.error || "update failed");
-        return json;
-      }),
-    openPath: (filePath) =>
-      fetch("/api/open-path", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ path: filePath }),
-      }).then(async (r) => {
-        const json = await r.json();
-        if (!r.ok) throw new Error(json.error || "could not open file");
-        return json;
-      }),
-  };
+  const api = window.NoteaseStore.api;
 
   const state = {
     notes: [],
@@ -849,9 +739,6 @@
     settings: null,
     defaults: {},
     appVersion: "",
-    folders: [],
-    folderId: null,
-    folderMeta: null,
   };
   let activeId = null;
   let saveTimer = null;
@@ -873,7 +760,7 @@
     let s = escapeHtml(text);
     s = s.replace(/`([^`]+)`/g, (m, a) => `<code>${a}</code>`);
     s = s.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (m, alt, src) =>
-      /^(https?:\/\/|\/|\.\/|\.\.\/)/i.test(src)
+      /^(https?:\/\/|\/|\.\/|\.\.\/)/i.test(src) || /^data:image\/(png|jpeg|gif|webp);base64,/i.test(src)
         ? `<img alt="${alt}" src="${safeUrl(src)}" loading="lazy">`
         : alt
     );
@@ -1170,7 +1057,6 @@
     restore: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 2.6-6.3"/><path d="M3 4v5h5"/></svg>',
     plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
     chevron: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>',
-    folder: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
   };
 
   function svgEl(html) {
@@ -1250,15 +1136,12 @@
   /* ---------- image upload / insert ---------- */
 
   async function uploadImage(file) {
-    const res = await fetch("/api/uploads", {
-      method: "POST",
-      headers: { "Content-Type": file.type || "application/octet-stream" },
-      body: file,
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(new Error("Could not read image"));
+      reader.readAsDataURL(file);
     });
-    if (!res.ok) throw new Error("upload failed");
-    const data = await res.json();
-    if (!data.url) throw new Error("upload failed");
-    return data.url;
   }
 
   function insertImage(editor, src, alt) {
@@ -1635,19 +1518,8 @@
   const searchInput = document.getElementById("searchInput");
   const listLabel = document.getElementById("listLabel");
 
-  async function loadFolders() {
-    try {
-      const data = await api.folders();
-      state.folders = data.folders || [];
-    } catch {
-      state.folders = state.folders || [];
-    }
-  }
-
   async function loadCollection(viewName) {
     state.view = viewName;
-    state.folderId = null;
-    state.folderMeta = null;
     try {
       const data = await api.list(viewName);
       state.notes = data.notes || [];
@@ -1655,22 +1527,6 @@
     } catch {
       state.notes = [];
     }
-    await loadFolders();
-    renderSidebar();
-  }
-
-  async function loadFolderCollection(folderId) {
-    state.view = "folder";
-    state.folderId = folderId;
-    try {
-      const data = await api.folderFiles(folderId);
-      state.notes = data.notes || [];
-      state.folderMeta = data.folder || null;
-    } catch {
-      state.notes = [];
-      state.folderMeta = state.folders.find((f) => f.id === folderId) || null;
-    }
-    await loadFolders();
     renderSidebar();
   }
 
@@ -1680,15 +1536,11 @@
       state.settings = data.settings;
       state.defaults = data.defaults || {};
       state.appVersion = data.appVersion || "";
-      if (Array.isArray(data.settings && data.settings.folders)) {
-        state.folders = data.settings.folders;
-      }
     } catch {
       state.settings = state.settings || {
-        notesDir: "", runOnStart: false, trashRetentionDays: 7, spellcheck: true, sort: "updated", folders: [],
+        notesDir: "", trashRetentionDays: 7, spellcheck: true, sort: "updated",
       };
     }
-    await loadFolders();
   }
 
   function visibleNotes() {
@@ -1707,40 +1559,13 @@
     document.getElementById("countArchive").textContent = state.counts.archive || "";
     document.getElementById("navHome").classList.toggle(
       "active",
-      !state.folderId && (state.page === "home" || (state.page === "note" && state.view !== "archive"))
+      state.page === "home" || (state.page === "note" && state.view !== "archive")
     );
     document.getElementById("navArchive").classList.toggle(
       "active",
-      !state.folderId && (state.page === "archive" || (state.page === "note" && state.view === "archive"))
+      state.page === "archive" || (state.page === "note" && state.view === "archive")
     );
     document.getElementById("settingsBtn").classList.toggle("active", state.page === "settings");
-    renderFolderNav();
-  }
-
-  function renderFolderNav() {
-    const section = document.getElementById("folderSection");
-    const nav = document.getElementById("folderNav");
-    nav.innerHTML = "";
-    const folders = state.folders || [];
-    if (!folders.length) {
-      section.hidden = true;
-      return;
-    }
-    section.hidden = false;
-    for (const folder of folders) {
-      const b = document.createElement("button");
-      b.className = "nav-item folder" + (state.folderId === folder.id ? " active" : "");
-      b.dataset.route = `#/folder/${encodeURIComponent(folder.id)}`;
-      b.appendChild(svgEl(I.folder));
-      const label = document.createElement("span");
-      label.textContent = folder.name;
-      label.style.overflow = "hidden";
-      label.style.textOverflow = "ellipsis";
-      label.style.whiteSpace = "nowrap";
-      b.appendChild(label);
-      b.title = folder.path;
-      nav.appendChild(b);
-    }
   }
 
   function renderTagList() {
@@ -1795,8 +1620,7 @@
       time.textContent = formatDate(note.updatedAt);
       b.append(row, meta, time);
       b.addEventListener("click", () => {
-        if (note.source === "folder" && note.folderId) openFolderFile(note.folderId, note.id);
-        else openNote(note.id);
+        openNote(note.id);
       });
       noteListEl.appendChild(b);
     }
@@ -1810,9 +1634,7 @@
         ? "Archive"
         : state.view === "trash"
           ? "Deleted"
-          : state.view === "folder"
-            ? (state.folderMeta && state.folderMeta.name) || "Folder"
-            : "Notes";
+          : "Notes";
     renderNoteItems();
     clearFilters.classList.toggle("show", Boolean(state.query || state.activeTag));
   }
@@ -1845,12 +1667,6 @@
     location.hash = `#/note/${id}`;
   }
 
-  function openFolderFile(folderId, fileId) {
-    const hash = `#/folder/${encodeURIComponent(folderId)}/${encodeURIComponent(fileId)}`;
-    if (location.hash === hash) return;
-    location.hash = hash;
-  }
-
   async function createNote() {
     try {
       const note = await api.create();
@@ -1867,10 +1683,6 @@
     const btn = e.target.closest("[data-route]");
     if (btn) location.hash = btn.dataset.route;
   });
-  document.getElementById("folderNav").addEventListener("click", (e) => {
-    const btn = e.target.closest("[data-route]");
-    if (btn) location.hash = btn.dataset.route;
-  });
   document.getElementById("settingsBtn").addEventListener("click", () => { location.hash = "#/settings"; });
   document.getElementById("brand").addEventListener("click", () => {
     location.hash = "#/";
@@ -1880,9 +1692,6 @@
   /* ---------- card actions ---------- */
 
   async function patchNote(note, meta) {
-    if (note.source === "folder" && note.folderId) {
-      return api.patchFolderFile(note.folderId, note.id, meta);
-    }
     return api.patch(note.id, meta);
   }
 
@@ -1945,8 +1754,6 @@
       );
       actions.appendChild(actionButton(I.archive, "Archive", "", () => cardAction(note, "archive")));
       actions.appendChild(actionButton(I.trash, "Delete", "danger", () => cardAction(note, "delete")));
-    } else if (view === "folder") {
-      actions.style.display = "none";
     } else if (view === "archive") {
       actions.appendChild(actionButton(I.unarchive, "Unarchive", "", () => cardAction(note, "unarchive")));
       actions.appendChild(actionButton(I.trash, "Delete", "danger", () => cardAction(note, "delete")));
@@ -1991,10 +1798,7 @@
     time.textContent = formatDate(note.updatedAt);
     card.appendChild(time);
 
-    const open = () => {
-      if (note.source === "folder" && note.folderId) openFolderFile(note.folderId, note.id);
-      else openNote(note.id);
-    };
+    const open = () => openNote(note.id);
     card.addEventListener("click", open);
     card.addEventListener("keydown", (e) => { if (e.key === "Enter") open(); });
     return card;
@@ -2023,7 +1827,6 @@
     let label = "All notes";
     if (state.activeTag) label = `#${state.activeTag}`;
     else if (state.query.trim()) label = `Search: ${state.query.trim()}`;
-    else if (state.view === "folder" && state.folderMeta) label = state.folderMeta.name;
     h1.textContent = label;
     const count = document.createElement("span");
     count.className = "count";
@@ -2035,18 +1838,10 @@
 
     if (!notes.length && (state.query || state.activeTag)) {
       wrap.appendChild(message("No notes match your filters."));
-      if (state.view !== "folder") {
-        const grid = document.createElement("div");
-        grid.className = "grid";
-        grid.appendChild(newCardEl());
-        wrap.appendChild(grid);
-      }
-      view.appendChild(wrap);
-      return;
-    }
-
-    if (!notes.length && state.view === "folder") {
-      wrap.appendChild(message("No markdown files in this folder."));
+      const grid = document.createElement("div");
+      grid.className = "grid";
+      grid.appendChild(newCardEl());
+      wrap.appendChild(grid);
       view.appendChild(wrap);
       return;
     }
@@ -2062,7 +1857,7 @@
       wrap.appendChild(t);
       const g = document.createElement("div");
       g.className = "grid";
-      for (const n of pinned) g.appendChild(buildCard(n, { view: state.view === "folder" ? "folder" : "active" }));
+      for (const n of pinned) g.appendChild(buildCard(n, { view: "active" }));
       wrap.appendChild(g);
     }
 
@@ -2074,9 +1869,8 @@
 
     const grid = document.createElement("div");
     grid.className = "grid";
-    if (state.view !== "folder") grid.appendChild(newCardEl());
-    const cardView = state.view === "folder" ? "folder" : "active";
-    for (const n of rest) grid.appendChild(buildCard(n, { view: cardView }));
+    grid.appendChild(newCardEl());
+    for (const n of rest) grid.appendChild(buildCard(n, { view: "active" }));
     wrap.appendChild(grid);
 
     view.appendChild(wrap);
@@ -2164,7 +1958,7 @@
     wrap.className = "settings";
 
     const s = state.settings || {
-      notesDir: "", runOnStart: false, trashRetentionDays: 7, spellcheck: true, sort: "updated",
+      notesDir: "", trashRetentionDays: 7, spellcheck: true, sort: "updated",
     };
 
     const head = document.createElement("div");
@@ -2258,10 +2052,6 @@
     prefPanel.innerHTML = '<div class="panel-head">Preferences</div>';
 
     prefPanel.appendChild(
-      settingRow("Run on system startup", "Launch the app automatically when you sign in. Applies in the desktop app.", switchEl(s.runOnStart, (v) => persistSettings({ runOnStart: v })))
-    );
-
-    prefPanel.appendChild(
       settingRow("Check spelling while typing", "Underline misspelled words in the editor.", switchEl(s.spellcheck, (v) => persistSettings({ spellcheck: v })))
     );
 
@@ -2300,139 +2090,42 @@
     sortSelect.addEventListener("change", () => persistSettings({ sort: sortSelect.value }, "Saved"));
     prefPanel.appendChild(settingRow("Sort notes by", "Order of notes in lists and on the home page.", sortSelect));
 
-    const pathInput = document.createElement("input");
-    pathInput.type = "text";
-    pathInput.className = "text-input path";
-    pathInput.value = s.notesDir || "";
-    pathInput.spellcheck = false;
-    const savePath = document.createElement("button");
-    savePath.className = "mini-btn primary";
-    savePath.textContent = "Save";
-    savePath.addEventListener("click", async () => {
-      const ok = await persistSettings({ notesDir: pathInput.value.trim() }, "Location updated");
-      if (ok) {
-        pathInput.value = state.settings.notesDir;
-        await route();
-      }
-    });
-    const resetPath = document.createElement("button");
-    resetPath.className = "mini-btn";
-    resetPath.textContent = "Reset";
-    resetPath.addEventListener("click", async () => {
-      const ok = await persistSettings({ notesDir: state.defaults.notesDir }, "Location reset");
-      if (ok) {
-        pathInput.value = state.settings.notesDir;
-        await route();
-      }
-    });
-    const pathWrap = document.createElement("div");
-    pathWrap.style.display = "flex";
-    pathWrap.style.gap = "6px";
-    pathWrap.append(pathInput, savePath, resetPath);
-    prefPanel.appendChild(
-      settingRow("Default notes location", "Folder where notes are stored. Existing notes are not moved.", pathWrap)
-    );
-
+    const storageInfo = document.createElement("div");
+    storageInfo.className = "panel-empty";
+    storageInfo.textContent = window.NoteaseStore.isNeutralino
+      ? `Your notes are stored locally in the system app-data folder: ${window.NL_DATAPATH}. They are not uploaded.`
+      : "Your notes are stored in this browser profile. Run the Neutralino desktop app to use the system app-data folder.";
+    prefPanel.appendChild(settingRow("Private local storage", "Notes stay on this device unless you export them.", storageInfo));
     wrap.appendChild(prefPanel);
 
-    /* Extra folders */
-    const folderPanel = document.createElement("div");
-    folderPanel.className = "panel";
-    const fh = document.createElement("div");
-    fh.className = "panel-head";
-    fh.innerHTML = "<span>Folders</span><span class=\"spacer\"></span>";
-    folderPanel.appendChild(fh);
-
-    const addRow = document.createElement("div");
-    addRow.className = "row";
-    const addInfo = document.createElement("div");
-    addInfo.className = "info";
-    const addLabel = document.createElement("div");
-    addLabel.className = "label";
-    addLabel.textContent = "Add a folder";
-    const addDesc = document.createElement("div");
-    addDesc.className = "desc";
-    addDesc.textContent = "Scan a folder for markdown files and list it in the sidebar.";
-    addInfo.append(addLabel, addDesc);
-    const addCtl = document.createElement("div");
-    addCtl.className = "control";
-    addCtl.style.flex = "1";
-    addCtl.style.justifyContent = "flex-end";
-    addCtl.style.flexWrap = "wrap";
-    const folderPathInput = document.createElement("input");
-    folderPathInput.type = "text";
-    folderPathInput.className = "text-input path";
-    folderPathInput.placeholder = "/path/to/markdown";
-    folderPathInput.spellcheck = false;
-    const addFolderBtn = document.createElement("button");
-    addFolderBtn.className = "mini-btn primary";
-    addFolderBtn.textContent = "Add folder";
-    addFolderBtn.addEventListener("click", async () => {
-      const p = folderPathInput.value.trim();
-      if (!p) { toast("Enter a folder path"); return; }
+    const exportPanel = document.createElement("div");
+    exportPanel.className = "panel";
+    exportPanel.innerHTML = '<div class="panel-head">Markdown backup</div>';
+    const exportRow = document.createElement("div");
+    exportRow.className = "row";
+    const exportInfo = document.createElement("div");
+    exportInfo.className = "info";
+    exportInfo.innerHTML = '<div class="label">Export your notes</div><div class="desc">Save each note as a portable Markdown file. Archived notes are included; deleted notes are excluded.</div>';
+    const exportButton = document.createElement("button");
+    exportButton.className = "mini-btn primary";
+    exportButton.textContent = "Export Markdown";
+    exportButton.addEventListener("click", async () => {
+      exportButton.disabled = true;
       try {
-        const data = await api.addFolder(p);
-        state.folders = data.folders || [];
-        if (state.settings) state.settings.folders = state.folders;
-        folderPathInput.value = "";
-        toast("Folder added");
-        renderSettings();
-        renderSidebar();
-      } catch (err) {
-        toast(err.message || "Could not add folder");
+        const total = await api.exportMarkdown();
+        if (total) toast(`Exported ${total} Markdown note${total === 1 ? "" : "s"}`);
+      } catch (error) {
+        toast(error.message || "Markdown export failed");
+      } finally {
+        exportButton.disabled = false;
       }
     });
-    addCtl.append(folderPathInput, addFolderBtn);
-    addRow.append(addInfo, addCtl);
-    folderPanel.appendChild(addRow);
-
-    const extraFolders = state.folders || [];
-    if (!extraFolders.length) {
-      const e = document.createElement("div");
-      e.className = "panel-empty";
-      e.textContent = "No extra folders yet.";
-      folderPanel.appendChild(e);
-    } else {
-      for (const folder of extraFolders) {
-        const row = document.createElement("div");
-        row.className = "trash-row";
-        const info = document.createElement("div");
-        info.className = "info";
-        const label = document.createElement("div");
-        label.className = "label";
-        label.textContent = folder.name;
-        const desc = document.createElement("div");
-        desc.className = "desc";
-        desc.textContent = folder.path;
-        info.append(label, desc);
-        const actions = document.createElement("div");
-        actions.className = "actions";
-        const openBtn = document.createElement("button");
-        openBtn.textContent = "Open";
-        openBtn.addEventListener("click", () => {
-          location.hash = `#/folder/${encodeURIComponent(folder.id)}`;
-        });
-        const removeBtn = document.createElement("button");
-        removeBtn.className = "danger";
-        removeBtn.textContent = "Remove";
-        removeBtn.addEventListener("click", async () => {
-          try {
-            const data = await api.removeFolder(folder.id);
-            state.folders = data.folders || [];
-            if (state.settings) state.settings.folders = state.folders;
-            toast("Folder removed");
-            renderSettings();
-            renderSidebar();
-          } catch (err) {
-            toast(err.message || "Could not remove folder");
-          }
-        });
-        actions.append(openBtn, removeBtn);
-        row.append(info, actions);
-        folderPanel.appendChild(row);
-      }
-    }
-    wrap.appendChild(folderPanel);
+    const exportControl = document.createElement("div");
+    exportControl.className = "control";
+    exportControl.appendChild(exportButton);
+    exportRow.append(exportInfo, exportControl);
+    exportPanel.appendChild(exportRow);
+    wrap.appendChild(exportPanel);
 
     /* About */
     const aboutPanel = document.createElement("div");
@@ -2463,7 +2156,6 @@
   function renderCurrentPage() {
     if (state.page === "archive") renderArchive();
     else if (state.page === "settings") { loadSettingsData().then(renderSettings); }
-    else if (state.page === "folder") renderHome();
     else renderHome();
   }
 
@@ -2595,17 +2287,9 @@
     return bar;
   }
 
-  async function renderEditor(id, folderId) {
+  async function renderEditor(id) {
     activeId = id;
     state.page = "note";
-    if (folderId) {
-      state.view = "folder";
-      state.folderId = folderId;
-    } else {
-      if (state.view === "folder") state.view = "active";
-      state.folderId = null;
-      state.folderMeta = null;
-    }
     renderSidebar();
 
     view.className = "main";
@@ -2617,7 +2301,7 @@
 
     let note;
     try {
-      note = folderId ? await api.getFolderFile(folderId, id) : await api.get(id);
+      note = await api.get(id);
       if (note.error || typeof note.content !== "string") throw new Error("not found");
     } catch {
       activeId = null;
@@ -2723,14 +2407,11 @@
       clearTimeout(saveTimer);
       saveTimer = setTimeout(async () => {
         try {
-          if (folderId) await api.saveFolderFile(folderId, id, htmlToMarkdown(editor), currentTags);
-          else await api.save(id, htmlToMarkdown(editor), currentTags);
+          await api.save(id, htmlToMarkdown(editor), currentTags);
           if (activeId !== id) return;
           status.className = "status";
           status.textContent = "Saved";
-          if (folderId) await loadFolderCollection(folderId);
-          else await loadCollection(state.view);
-          maybeReloadAfterSave();
+          await loadCollection(state.view);
         } catch {
           status.className = "status error";
           status.textContent = "Save failed";
@@ -2851,24 +2532,8 @@
       await loadCollection("trash");
       renderSettings();
     } else {
-      const folderFile = hash.match(/^#\/folder\/([^/]+)\/(.+)$/);
-      const folderOnly = hash.match(/^#\/folder\/([^/]+)$/);
       const match = hash.match(/^#\/note\/(.+)$/);
-      if (folderFile) {
-        const folderId = decodeURIComponent(folderFile[1]);
-        const fileId = decodeURIComponent(folderFile[2]);
-        await loadFolders();
-        state.folderId = folderId;
-        state.folderMeta = (state.folders || []).find((f) => f.id === folderId) || { id: folderId, name: folderId };
-        await loadFolderCollection(folderId);
-        renderEditor(fileId, folderId);
-      } else if (folderOnly) {
-        const folderId = decodeURIComponent(folderOnly[1]);
-        state.page = "folder";
-        activeId = null;
-        await loadFolderCollection(folderId);
-        renderHome();
-      } else if (match) {
+      if (match) {
         renderEditor(decodeURIComponent(match[1]));
       } else {
         state.page = "home";
@@ -2897,94 +2562,14 @@
 
   window.addEventListener("hashchange", route);
 
-  /* ---------- live folder scan ---------- */
-
-  async function refreshOpenFolder(folderId) {
-    if (!folderId || state.folderId !== folderId) {
-      await loadFolders();
-      renderSidebar();
-      return;
-    }
-    try {
-      const data = await api.folderFiles(folderId);
-      state.notes = data.notes || [];
-      state.folderMeta = data.folder || state.folderMeta;
-      renderSidebar();
-      if (state.page === "folder") renderHome();
-    } catch {
-      /* folder may have been removed */
-    }
-  }
-
-  function connectFolderEvents() {
-    if (typeof EventSource === "undefined") return;
-    try {
-      const es = new EventSource("/api/folder-events");
-      es.addEventListener("change", (ev) => {
-        let payload = {};
-        try { payload = JSON.parse(ev.data); } catch { payload = {}; }
-        refreshOpenFolder(payload.folderId);
-      });
-      es.onerror = () => {};
-    } catch {
-      /* SSE unavailable */
-    }
-  }
-  connectFolderEvents();
-  setInterval(() => {
-    if (state.folderId) refreshOpenFolder(state.folderId);
-  }, 8000);
-
-  /* ---------- update check ---------- */
-
-  let loadedVersion = null;
-  let pendingReload = false;
-
-  async function checkForUpdate() {
-    if (!loadedVersion) return;
-    try {
-      const data = await api.version();
-      if (!data.version || data.version === loadedVersion) return;
-      if (document.querySelector(".status.saving")) {
-        pendingReload = true;
-        return;
-      }
-      location.reload();
-    } catch {
-      /* offline; try again later */
-    }
-  }
-
-  function maybeReloadAfterSave() {
-    if (pendingReload) location.reload();
-  }
-
-  api.version()
-    .then((data) => { loadedVersion = data.version; })
-    .catch(() => {});
-  setInterval(checkForUpdate, 30000);
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) checkForUpdate();
-  });
-
   document.documentElement.dataset.theme = themeStore.get();
   syncThemeButtons();
 
   /* ---------- desktop chrome ---------- */
 
   (function setupDesktopChrome() {
-    const tauri = window.__TAURI__;
-    const desktop = window.noteaseDesktop || (tauri && tauri.window ? {
-      minimize: () => tauri.window.getCurrentWindow().minimize(),
-      maximize: () => tauri.window.getCurrentWindow().toggleMaximize(),
-      close: () => tauri.window.getCurrentWindow().close(),
-      isMaximized: () => tauri.window.getCurrentWindow().isMaximized(),
-      onMaximized: (cb) => {
-        const win = tauri.window.getCurrentWindow();
-        win.onResized(() => win.isMaximized().then(cb));
-      },
-    } : null);
-    if (!desktop) return;
+    const native = window.NoteaseStore.isNeutralino ? window.Neutralino : null;
+    if (!native) return;
     document.documentElement.classList.add("is-desktop");
     const min = document.getElementById("winMin");
     const max = document.getElementById("winMax");
@@ -2996,39 +2581,20 @@
       max.title = isMax ? "Restore" : "Maximize";
       max.setAttribute("aria-label", max.title);
     }
-    min.addEventListener("click", () => desktop.minimize());
-    max.addEventListener("click", () => desktop.maximize());
-    close.addEventListener("click", () => desktop.close());
-    if (desktop.isMaximized) desktop.isMaximized().then(paintMax).catch(() => {});
-    if (desktop.onMaximized) desktop.onMaximized(paintMax);
+    min.addEventListener("click", () => native.window.minimize());
+    max.addEventListener("click", async () => {
+      const isMax = await native.window.isMaximized();
+      if (isMax) await native.window.unmaximize();
+      else await native.window.maximize();
+      paintMax(!isMax);
+    });
+    close.addEventListener("click", () => native.app.exit());
+    native.window.setDraggableRegion("titlebar-drag", { exclusions: ["titlebar-controls"] }).catch(() => {});
+    native.window.isMaximized().then(paintMax).catch(() => {});
+    native.events.on("windowMaximize", () => paintMax(true));
+    native.events.on("windowUnmaximize", () => paintMax(false));
   })();
 
-  async function openExternalMarkdown(filePath) {
-    try {
-      const data = await api.openPath(filePath);
-      if (data.folders) state.folders = data.folders;
-      if (data.kind === "note" && data.id) openNote(data.id);
-      else if (data.kind === "folder" && data.folderId && data.fileId) {
-        openFolderFile(data.folderId, data.fileId);
-      }
-    } catch (err) {
-      toast(err.message || "Could not open file");
-    }
-  }
-
-  (function setupOpenFiles() {
-    const tauri = window.__TAURI__;
-    if (!tauri || !tauri.core) return;
-    tauri.core.invoke("pending_files").then((files) => {
-      if (Array.isArray(files)) files.forEach(openExternalMarkdown);
-    }).catch(() => {});
-    if (tauri.event && tauri.event.listen) {
-      tauri.event.listen("open-files", (ev) => {
-        const files = ev && ev.payload;
-        if (Array.isArray(files)) files.forEach(openExternalMarkdown);
-      });
-    }
-  })();
 
   loadSettingsData().then(() => route());
   </script>
