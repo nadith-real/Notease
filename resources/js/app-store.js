@@ -44,7 +44,8 @@
       } catch (error) {
         if (!error || (error.code !== "NE_FS_FILRDER" && error.code !== "ENOENT")) throw error;
         foundDatabase = false;
-        await filesystem.createDirectory(window.NL_DATAPATH);
+        // Neutralino creates NL_DATAPATH for its own log/window-state files; do not
+        // call createDirectory here because it errors when that directory already exists.
         // Migrate data created by earlier builds that used Neutralino's key-value store.
         try { raw = await window.Neutralino.storage.getData(DB_KEY); }
         catch (migrationError) { console.warn("Legacy Notease storage was unavailable", migrationError); }
@@ -186,7 +187,7 @@
     },
     async settings() {
       await ready;
-      const dataPath = isNeutralino ? window.NL_DATAPATH : "This browser profile";
+      const dataPath = isNeutralino ? dataFilePath() : "This browser profile";
       return {
         settings: { ...defaultSettings, ...db.settings, notesDir: dataPath },
         defaults: { ...defaultSettings, notesDir: dataPath },
