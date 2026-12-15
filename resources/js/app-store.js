@@ -1,6 +1,6 @@
-/* Notease's tiny, dependency-free persistence layer. In desktop mode, Neutralino's
-   system storage keeps the database in the OS user-data directory. A localStorage
-   fallback makes the same UI usable in a normal browser for development. */
+/* Notease's tiny, dependency-free persistence layer. In desktop mode, a JSON file
+   in Neutralino's OS application-data directory is the source of truth. A
+   localStorage fallback keeps the UI usable in a normal browser for development. */
 (function () {
   "use strict";
 
@@ -24,13 +24,40 @@
       : `note-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
   }
 
+  function dataFilePath() {
+    const root = String(window.NL_DATAPATH || "").replace(/[\\/]+$/, "");
+    if (!root) throw new Error("Neutralino did not provide an application data directory");
+    const separator = window.NL_OS === "Windows" ? "\\" : "/";
+    return `${root}${separator}notes.json`;
+  }
+
   async function loadDatabase() {
     if (isNeutralino) {
       await window.Neutralino.init();
       window.Neutralino.events.on("windowClose", () => window.Neutralino.app.exit());
+      const filesystem = window.Neutralino.filesystem;
+      const filePath = dataFilePath();
       let raw = "";
-      try { raw = await window.Neutralino.storage.getData(DB_KEY); } catch (_) { /* first launch */ }
+      let foundDatabase = true;
+      try {
+        raw = await filesystem.readFile(filePath);
+      } catch (error) {
+        if (!error || (error.code !== "NE_FS_FILRDER" && error.code !== "ENOENT")) throw error;
+        foundDatabase = false;
+        // Neutralino creates NL_DATAPATH for its own log/window-state files; do not
+        // call createDirectory here because it errors when that directory already exists.
+        // Migrate data created by earlier builds that used Neutralino's key-value store.
+        try { raw = await window.Neutralino.storage.getData(DB_KEY); }
+        catch (migrationError) { console.warn("Legacy Notease storage was unavailable", migrationError); }
+      }
       if (raw) db = JSON.parse(raw);
+      if (!foundDatabase) {
+        await persist();
+        if (raw) {
+          try { await window.Neutralino.storage.removeData(DB_KEY); }
+          catch (migrationError) { console.warn("Migrated notes, but could not remove the old storage record", migrationError); }
+        }
+      }
       await expireTrash();
       return;
     }
@@ -56,7 +83,7 @@
   async function persist() {
     const raw = JSON.stringify(db);
     if (isNeutralino) {
-      await window.Neutralino.storage.setData(DB_KEY, raw);
+      await window.Neutralino.filesystem.writeFile(dataFilePath(), raw);
       return;
     }
     try { window.localStorage.setItem(DB_KEY, raw); }
@@ -160,7 +187,7 @@
     },
     async settings() {
       await ready;
-      const dataPath = isNeutralino ? window.NL_DATAPATH : "This browser profile";
+      const dataPath = isNeutralino ? dataFilePath() : "This browser profile";
       return {
         settings: { ...defaultSettings, ...db.settings, notesDir: dataPath },
         defaults: { ...defaultSettings, notesDir: dataPath },

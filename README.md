@@ -23,7 +23,7 @@ To view the UI in a browser, serve the `resources/` folder with any static-file 
 
 ## Data and export
 
-- Desktop notes are saved locally by Neutralino storage in the OS application-data area (`NL_DATAPATH`); data is not uploaded.
+- Desktop notes are saved locally to `notes.json` in the OS application-data area (`NL_DATAPATH`) using Neutralino's filesystem API; data is not uploaded.
 - Notes are kept in an app-managed database so editing, tags, archive, and trash work without a separate server.
 - **Settings → Markdown backup → Export Markdown** writes one `.md` file per note into a folder you choose. Notes in the archive are included; notes in trash are excluded. Each file includes basic YAML frontmatter for dates, tags, and archive status.
 - Images pasted into a note are stored as data URLs in its Markdown content, so they stay with the note and export.
