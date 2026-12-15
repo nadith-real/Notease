@@ -22,8 +22,11 @@
     "app.exit",
     "window.*",
     "os.showFolderDialog",
+    "filesystem.createDirectory",
+    "filesystem.readFile",
     "filesystem.writeFile",
-    "storage.*"
+    "storage.getData",
+    "storage.removeData"
   ],
   "modes": {
     "window": {
