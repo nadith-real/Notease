@@ -1,0 +1,49 @@
+{
+  "$schema": "https://neutralino.js.org/schemas/neutralino.config.schema.json",
+  "applicationId": "com.notease.app",
+  "version": "1.0.0",
+  "defaultMode": "window",
+  "port": 0,
+  "documentRoot": "/resources/",
+  "url": "/",
+  "enableServer": true,
+  "enableNativeAPI": true,
+  "tokenSecurity": "one-time",
+  "dataLocation": "system",
+  "storageLocation": "system",
+  "logging": {
+    "enabled": true,
+    "writeToLogFile": true
+  },
+  "nativeAllowList": [
+    "app.exit",
+    "window.*",
+    "os.showFolderDialog",
+    "filesystem.writeFile",
+    "storage.*"
+  ],
+  "modes": {
+    "window": {
+      "title": "Notease",
+      "width": 1180,
+      "height": 780,
+      "minWidth": 760,
+      "minHeight": 520,
+      "center": true,
+      "fullScreen": false,
+      "alwaysOnTop": false,
+      "icon": "/resources/logo.png",
+      "enableInspector": false,
+      "borderless": true,
+      "maximize": false,
+      "hidden": false,
+      "resizable": true,
+      "exitProcessOnClose": true
+    }
+  },
+  "cli": {
+    "binaryName": "notease",
+    "resourcesPath": "/resources/",
+    "clientLibrary": "/resources/js/neutralino.js"
+  }
+}
