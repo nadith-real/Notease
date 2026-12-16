@@ -4,7 +4,7 @@ Notease is a lightweight notes app built with plain HTML, CSS, and JavaScript. T
 
 ## Build a Windows executable in GitHub Actions
 
-The repository includes a manually triggerable Windows x64 build workflow. Open **Actions → Build Notease for Windows → Run workflow**. It installs the Neutralino CLI on a temporary Windows runner, downloads the pinned v6.11.0 runtime, and runs `neu build --embed-resources`. When the run completes, open it and download the **Notease-Windows-x64** artifact. The artifact is retained for 14 days. Pull requests into `main` and pushes to `main` also run the workflow.
+The repository includes a Windows x64 build workflow. Pull requests, pushes to `main`, manual runs, and `v*.*.*` tags build a portable package using Neutralino's resource bundle format. Download the **Notease-Windows-x64-…** artifact; it contains the install ZIP, `resources.neu`, and update manifest. See [UPDATES.md](docs/UPDATES.md) for publishing releases and enabling the in-app updater.
 
 Node/npm are build-time tools on GitHub's runner only; they are not bundled with Notease. This private repository's GitHub-hosted runner usage draws on the account's included compute allowance and may be billed if that allowance is exceeded.
 

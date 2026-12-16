@@ -1,7 +1,7 @@
 {
   "$schema": "https://neutralino.js.org/schemas/neutralino.config.schema.json",
   "applicationId": "com.notease.app",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "applicationName": "Notease",
   "description": "Local-first Markdown notes",
   "applicationIcon": "resources/logo.png",
@@ -24,8 +24,12 @@
     "os.showFolderDialog",
     "filesystem.readFile",
     "filesystem.writeFile",
+    "filesystem.writeBinaryFile",
     "storage.getData",
-    "storage.removeData"
+    "storage.removeData",
+    "updater.checkForUpdates",
+    "updater.install",
+    "app.restartProcess"
   ],
   "modes": {
     "window": {

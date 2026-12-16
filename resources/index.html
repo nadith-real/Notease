@@ -609,6 +609,18 @@
     transition: opacity .18s ease, transform .18s ease;
   }
   #toast.show { opacity: 1; transform: translate(-50%, 0); }
+  #updateNotice {
+    position: fixed; right: 22px; bottom: 22px; z-index: 90;
+    width: min(430px, calc(100vw - 32px)); padding: 16px;
+    border: 1px solid var(--border); border-radius: 14px;
+    background: var(--surface); color: var(--text);
+    box-shadow: var(--shadow);
+  }
+  #updateNotice[hidden] { display: none; }
+  #updateNotice .notice-title { font-size: 13.5px; font-weight: 700; }
+  #updateNotice .notice-copy { margin-top: 4px; color: var(--muted); font-size: 12px; }
+  #updateNotice .notice-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+  #updateNotice button:disabled { opacity: .55; cursor: wait; }
 
   @media (max-width: 860px) {
     .sidebar {
@@ -738,6 +750,10 @@
   };
   let activeId = null;
   let saveTimer = null;
+  let flushPendingEditorSave = async () => {};
+  let updateCheckInProgress = false;
+  let availableUpdate = null;
+  const UPDATE_MANIFEST_URL = "https://nadith-real.github.io/notease-updates/update_manifest.json";
 
   /* ---------- markdown <-> text ---------- */
 
@@ -1120,6 +1136,115 @@
     el.classList.add("show");
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => el.classList.remove("show"), 1800);
+  }
+
+  function compareVersions(left, right) {
+    const parts = (value) => String(value).replace(/^v/i, "").split(/[.+-]/).map((part) => /^\d+$/.test(part) ? Number(part) : part.toLowerCase());
+    const a = parts(left);
+    const b = parts(right);
+    for (let index = 0; index < Math.max(a.length, b.length); index += 1) {
+      const x = a[index] === undefined ? 0 : a[index];
+      const y = b[index] === undefined ? 0 : b[index];
+      if (x === y) continue;
+      if (typeof x === "number" && typeof y === "number") return x > y ? 1 : -1;
+      if (typeof x === "number") return 1;
+      if (typeof y === "number") return -1;
+      return x > y ? 1 : -1;
+    }
+    return 0;
+  }
+
+  function dismissUpdateNotice() {
+    const notice = document.getElementById("updateNotice");
+    if (notice) notice.remove();
+  }
+
+  function showUpdateNotice(version) {
+    let notice = document.getElementById("updateNotice");
+    if (!notice) {
+      notice = document.createElement("section");
+      notice.id = "updateNotice";
+      notice.setAttribute("role", "status");
+      notice.setAttribute("aria-live", "polite");
+      const title = document.createElement("div");
+      title.className = "notice-title";
+      title.textContent = `Notease ${version} is available`;
+      const copy = document.createElement("div");
+      copy.className = "notice-copy";
+      copy.textContent = "Update the app now? Your notes are stored separately and will be kept.";
+      const actions = document.createElement("div");
+      actions.className = "notice-actions";
+      const later = document.createElement("button");
+      later.className = "mini-btn";
+      later.textContent = "Later";
+      later.addEventListener("click", dismissUpdateNotice);
+      const install = document.createElement("button");
+      install.className = "mini-btn primary";
+      install.textContent = "Update and restart";
+      install.addEventListener("click", () => installAvailableUpdate(install));
+      actions.append(later, install);
+      notice.append(title, copy, actions);
+      document.body.appendChild(notice);
+    }
+    notice.hidden = false;
+  }
+
+  async function checkForUpdates(manual) {
+    const updater = window.Neutralino && window.Neutralino.updater;
+    const checkButton = document.getElementById("checkUpdatesButton");
+    const status = document.getElementById("updateStatus");
+    if (!updater || typeof updater.checkForUpdates !== "function") {
+      if (manual) toast("Update checks are available in the desktop app only");
+      return null;
+    }
+    if (updateCheckInProgress) return null;
+    updateCheckInProgress = true;
+    if (checkButton) checkButton.disabled = true;
+    if (status) status.textContent = "Checking for updates…";
+    try {
+      const manifest = await updater.checkForUpdates(UPDATE_MANIFEST_URL);
+      if (compareVersions(manifest.version, state.appVersion) > 0) {
+        availableUpdate = manifest;
+        if (status) status.textContent = `Version ${manifest.version} is available.`;
+        if (checkButton) checkButton.textContent = "Update and restart";
+        showUpdateNotice(manifest.version);
+        return manifest;
+      }
+      availableUpdate = null;
+      if (checkButton) checkButton.textContent = "Check for updates";
+      if (status) status.textContent = `You’re up to date (version ${state.appVersion}).`;
+      if (manual) toast("You’re using the latest version");
+      return null;
+    } catch (error) {
+      console.warn("Notease could not check for updates", error);
+      if (checkButton) checkButton.textContent = "Check for updates";
+      if (status) status.textContent = "Could not check. Check your internet connection and try again.";
+      if (manual) toast("Could not check for updates. Try again later.");
+      return null;
+    } finally {
+      updateCheckInProgress = false;
+      if (checkButton) checkButton.disabled = false;
+    }
+  }
+
+  async function installAvailableUpdate(button) {
+    if (!availableUpdate) return;
+    const updater = window.Neutralino && window.Neutralino.updater;
+    const status = document.getElementById("updateStatus");
+    if (!updater || typeof updater.install !== "function") return;
+    if (!window.confirm(`Install Notease ${availableUpdate.version} and restart now?`)) return;
+    if (button) { button.disabled = true; button.textContent = "Updating…"; }
+    if (status) status.textContent = "Saving your open note and installing the update…";
+    try {
+      await flushPendingEditorSave();
+      await updater.install();
+      await window.Neutralino.app.restartProcess();
+    } catch (error) {
+      console.error("Could not install the Notease update", error);
+      if (button) { button.disabled = false; button.textContent = "Update and restart"; }
+      if (status) status.textContent = "Update failed. Your notes are unchanged; download the latest app manually.";
+      toast(`Update failed: ${error.message || "please try again later"}`);
+    }
   }
 
   function message(text) {
@@ -2142,6 +2267,41 @@
     prefPanel.appendChild(settingRow("Private local storage", "Notes stay on this device unless you export them.", storageInfo));
     wrap.appendChild(prefPanel);
 
+    const updatesPanel = document.createElement("div");
+    updatesPanel.className = "panel";
+    updatesPanel.innerHTML = '<div class="panel-head">Updates</div>';
+    const updateStatus = document.createElement("div");
+    updateStatus.id = "updateStatus";
+    updateStatus.className = "desc";
+    updateStatus.textContent = availableUpdate
+      ? `Version ${availableUpdate.version} is available.`
+      : (window.NoteaseStore.isNeutralino
+        ? "Check for the latest Notease features and fixes."
+        : "Automatic updates are available in the desktop app.");
+    const updateInfo = document.createElement("div");
+    updateInfo.className = "info";
+    const updateLabel = document.createElement("div");
+    updateLabel.className = "label";
+    updateLabel.textContent = "Notease updates";
+    updateInfo.append(updateLabel, updateStatus);
+    const updateButton = document.createElement("button");
+    updateButton.id = "checkUpdatesButton";
+    updateButton.className = "mini-btn primary";
+    updateButton.textContent = availableUpdate ? "Update and restart" : "Check for updates";
+    updateButton.disabled = !window.NoteaseStore.isNeutralino;
+    updateButton.addEventListener("click", () => {
+      if (availableUpdate) installAvailableUpdate(updateButton);
+      else checkForUpdates(true);
+    });
+    const updateRow = document.createElement("div");
+    updateRow.className = "row";
+    const updateControl = document.createElement("div");
+    updateControl.className = "control";
+    updateControl.appendChild(updateButton);
+    updateRow.append(updateInfo, updateControl);
+    updatesPanel.appendChild(updateRow);
+    wrap.appendChild(updatesPanel);
+
     const exportPanel = document.createElement("div");
     exportPanel.className = "panel";
     exportPanel.innerHTML = '<div class="panel-head">Markdown backup</div>';
@@ -2445,6 +2605,12 @@
     doc.append(toolbar, head, tagbar, editor);
     view.appendChild(doc);
 
+    flushPendingEditorSave = async () => {
+      clearTimeout(saveTimer);
+      saveTimer = null;
+      await api.save(id, htmlToMarkdown(editor), currentTags);
+    };
+
     function scheduleSave() {
       status.className = "status saving";
       status.textContent = "Saving\u2026";
@@ -2652,7 +2818,13 @@
   })();
 
 
-  loadSettingsData().then(route).catch((err) => {
+  loadSettingsData().then(async () => {
+    await route();
+    if (window.NoteaseStore.isNeutralino) {
+      // Keep app startup responsive; check in the background once the first view is ready.
+      setTimeout(() => checkForUpdates(false), 1800);
+    }
+  }).catch((err) => {
     console.error("Could not start Notease", err);
     toast(`Could not start: ${err.message || "storage error"}`);
   });

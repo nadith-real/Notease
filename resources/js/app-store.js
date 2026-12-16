@@ -5,7 +5,7 @@
   "use strict";
 
   const DB_KEY = "notease.database.v1";
-  const APP_VERSION = "1.0.0";
+  const APP_VERSION = "1.1.0";
   const defaultSettings = {
     notesDir: "",
     runOnStart: false,

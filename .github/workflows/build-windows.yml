@@ -4,6 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+    tags: ["v*.*.*"]
   pull_request:
     branches: [main]
 
@@ -12,7 +13,7 @@ permissions:
 
 jobs:
   windows-x64:
-    name: Windows x64 executable
+    name: Windows x64 package
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -30,13 +31,44 @@ jobs:
       - name: Download the pinned Neutralino runtime
         run: neu update
 
-      - name: Build a self-contained executable
-        run: neu build --embed-resources
+      - name: Build app resources and Windows executable
+        run: neu build
 
-      - name: Upload Windows executable
+      - name: Assemble portable package and update manifest
+        shell: pwsh
+        run: |
+          $dist = (Resolve-Path "dist").Path
+          $exe = Get-ChildItem $dist -Filter "notease-win_x64.exe" -Recurse | Select-Object -First 1
+          $resources = Get-ChildItem $dist -Filter "resources.neu" -Recurse | Select-Object -First 1
+          if (-not $exe) { throw "neu build did not produce notease-win_x64.exe" }
+          if (-not $resources) { throw "neu build did not produce resources.neu" }
+
+          $version = (Get-Content "neutralino.config.json" -Raw | ConvertFrom-Json).version
+          $tag = "v$version"
+          $rootResources = Join-Path $dist "resources.neu"
+          if ($resources.FullName -ne $rootResources) { Copy-Item $resources.FullName $rootResources -Force }
+          $stage = Join-Path $dist "Notease-Windows-x64"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item $exe.FullName (Join-Path $stage "notease-win_x64.exe")
+          Copy-Item $rootResources (Join-Path $stage "resources.neu")
+          Copy-Item "neutralino.config.json" (Join-Path $stage "neutralino.config.json")
+          Compress-Archive -Path (Join-Path $stage "*") -DestinationPath (Join-Path $dist "Notease-Windows-x64.zip") -Force
+
+          $manifest = @{
+            applicationId = "com.notease.app"
+            version = $version
+            resourcesURL = "https://github.com/nadith-real/notease-updates/releases/download/$tag/resources.neu"
+          } | ConvertTo-Json
+          Set-Content -Path (Join-Path $dist "update_manifest.json") -Value $manifest -Encoding utf8
+          Write-Host "Built Notease $version update files. Publish the ZIP/resources and copy update_manifest.json to the public update host."
+
+      - name: Upload portable app and update files
         uses: actions/upload-artifact@v4
         with:
-          name: Notease-Windows-x64
-          path: dist/**/*.exe
+          name: Notease-Windows-x64-${{ github.run_number }}
+          path: |
+            dist/Notease-Windows-x64.zip
+            dist/resources.neu
+            dist/update_manifest.json
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
